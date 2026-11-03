@@ -2136,7 +2136,7 @@ function protocolActivityGroups(title) {
 function isOperationalProtocolActivity(task, title) {
   const source = `${task?.task_type || ""} ${title || ""}`.toLowerCase();
   if (/morpholog|confluence|inspect|observation|observe|image|photograph|record|registr|monitor|check\b|verif/i.test(source)) return false;
-  return /medium|meio|factor|fator|fgf|egf|rocki|emric|add\b|adicionar|remove|retir|change|troca|replace|substitut|plate|plac|replate|replaque|transfer|transf|induction|indu[cç][aã]o|neural|aggregate|agreg|differentiat|diferenc|maintenance|manuten|seed|semear|harvest|collect|colet|freeze|congel|thaw|descongel|passag|dissociat|feed|aliment|wash|lavar|coat|revest/i.test(source);
+  return /medium|meio|factor|fator|fgf|egf|rocki|emric|add\b|adicionar|remove|retir|change|troca|replace|substitut|plat(?:e|ing)|plac|replat(?:e|ing)|replaque|transfer|transf|induction|indu[cç][aã]o|neural|aggregat|agreg|differentiat|diferenc|maintenance|manuten|seed|semear|harvest|collect|colet|freeze|congel|thaw|descongel|passag|dissociat|feed|aliment|wash|lavar|coat|revest/i.test(source);
 }
 
 function protocolChecklistActivities(task) {

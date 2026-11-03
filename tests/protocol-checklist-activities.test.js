@@ -27,6 +27,9 @@ assert.equal(grouped[1].title, 'Transfer');
 assert.equal(grouped[1].scheduled_activity_index, 3);
 assert.match(grouped[1].notes, /Medium 2 \+ FGF2 \+ EGF/);
 assert.equal(context.protocolChecklistActivities({ title: 'Medium 2 + FGF2 + EGF' }).length, 1);
+for (const title of ['EB plating', 'Replating HPCs', 'Plating on Matrigel']) {
+  assert.equal(context.protocolChecklistActivities({ title, task_type: 'Other' }).length, 1, `${title} is actionable`);
+}
 assert.equal(context.protocolChecklistActivities({ title: 'Inspect morphology and record confluence' }).length, 0);
 assert.equal(context.protocolChecklistActivities({ title: 'Image plate; Medium change' }).length, 1);
 state.differentiationEvents.push({ id: 'historical', differentiation_run_id: 'run', protocol_task_id: 'quantities', scheduled_activity_index: 3 });

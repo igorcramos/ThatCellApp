@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const protocol = { id: 'microglia', name: 'Microglia (adaptation)', project: 'TBCK', target_cell_type: 'Microglia', expected_duration_days: 34, automatic_media_changes: true };
 const protocolTasks = [
+  { id: 'aggregate', protocol_id: 'microglia', task_day: 0, title: 'EB Aggregation', task_type: 'Other' },
+  { id: 'eb-plate', protocol_id: 'microglia', task_day: 1, title: 'EB plating', task_type: 'Replating', notes: 'Matrigel coated plates;' },
   { id: 'collect', protocol_id: 'microglia', task_day: 13, title: 'Harvest HPC', task_type: 'Collection' },
   { id: 'plate', protocol_id: 'microglia', task_day: 13, title: 'Plate HPCs', task_type: 'Replating', notes: 'Plate cells in iMBM + M-CSF + IL34' },
   { id: 'legacy', protocol_id: 'microglia', task_day: 16, title: 'iMBM + CSF + IL34', task_type: 'Factor addition' },
@@ -26,6 +28,14 @@ const ctx = vm.createContext({
 vm.runInContext(app.slice(app.indexOf('function automaticMediumForDay('), app.indexOf('function completionEventForItem(')), ctx);
 
 const schedule = ctx.buildRunSchedule({ id: 'run', protocol_id: 'microglia', day_zero_date: '2026-09-01' });
+const newBatchSchedule = ctx.buildRunSchedule({ id: 'new-run', protocol_id: 'microglia', day_zero_date: '2026-11-02' });
+const ebPlating = newBatchSchedule.find(item => item.id === 'eb-plate');
+assert.ok(ebPlating, 'EB plating remains an actionable task alongside medium changes');
+assert.equal(ebPlating.date, '2026-11-03', 'D1 plating is due today for a batch started yesterday');
+assert.equal(ebPlating.notes, 'Matrigel coated plates;');
+assert.ok(newBatchSchedule.some(item => item.id === 'aggregate'), 'D0 aggregation is retained');
+assert.ok(newBatchSchedule.some(item => item.id === 'collect'), 'HPC collection is retained');
+assert.ok(newBatchSchedule.some(item => item.id === 'plate'), 'HPC plating is retained');
 const changes = schedule.filter(item => item.kind === 'automatic');
 assert.ok(changes.length > 0);
 assert.ok(changes.every(item => [2, 5].includes(new Date(`${item.date}T12:00:00Z`).getUTCDay())), 'all post-HPC changes use Tuesday or Friday');
