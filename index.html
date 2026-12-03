@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="reagent-operations.css?v=20260913c">
     <link rel="stylesheet" href="culture-media.css?v=20260831b">
     <link rel="stylesheet" href="culture-panel.css?v=20260913c">
-    <link rel="stylesheet" href="experimental-planning.css">
+    <link rel="stylesheet" href="experimental-planning.css?v=20261203b">
   </head>
   <body>
     <header class="app-header">
@@ -798,6 +798,7 @@
             <h2>Experimental Planning</h2>
             <p>Map samples and fluorescence labels for fixed or live imaging.</p>
           </div>
+          <button class="primary-button" id="planningOpenReport" type="button">Notebook report</button>
         </div>
         <div class="table-panel planning-panel">
           <div class="planning-controls">
@@ -830,7 +831,8 @@
               </select></label>
               <button class="secondary-button" id="planningDeselect" type="button">Deselect all</button>
             </div>
-            <p class="planning-muted">Click wells to toggle selection. Click a row or column label to select the group.</p>
+            <p class="planning-muted">Click to select wells. Shift-click to select a block, or click a row or column header.</p>
+            <ul id="planningLegend" class="planning-legend" aria-label="Condition legend"></ul>
             <div class="planning-scroll"><table class="planning-map" id="planningMap" aria-label="Plate map"></table></div>
             <p id="planningSummary" class="planning-muted"></p>
           </div>
@@ -861,6 +863,20 @@
           </form>
           <ul class="planning-labels" id="planningPanel"></ul>
         </div>
+        <dialog id="planningReport" class="planning-report" aria-labelledby="planningReportHeading">
+          <div class="planning-report-tools">
+            <h3 id="planningReportHeading">Notebook report</h3>
+            <div class="planning-controls">
+              <button class="secondary-button" type="button" id="planningCopyTable">Copy table</button>
+              <button class="secondary-button" type="button" id="planningDownloadTable">Download CSV</button>
+              <button class="secondary-button" type="button" id="planningDownloadFigure">Download PNG</button>
+              <button class="primary-button" type="button" id="planningPrintReport">Print / Save PDF</button>
+              <form method="dialog"><button class="secondary-button">Close</button></form>
+            </div>
+            <p id="planningExportStatus" class="planning-muted" role="status"></p>
+          </div>
+          <article id="planningReportContent"></article>
+        </dialog>
       </section>
 
       <section class="view" id="protocolsView">
@@ -1818,13 +1834,13 @@
 
     <script src="supabase-js.min.js?v=20260714a"></script>
     <script src="supabase-local.js?v=20260714a"></script>
-    <script src="i18n.js?v=20261203a"></script>
+    <script src="i18n.js?v=20261203b"></script>
     <script src="zxing-browser.min.js?v=0.2.0"></script>
     <script src="barcode-scanner.js?v=20260810a"></script>
     <script src="schedule-calendar.js?v=20260809a"></script>
     <script src="shared-library.js?v=20260812b"></script>
     <script src="culture-panel.js?v=20260913a"></script>
-    <script src="experimental-planning.js"></script>
+    <script src="experimental-planning.js?v=20261203b"></script>
     <script src="app.js?v=20261203a"></script>
     <script src="reagent-inventory.js?v=20260827c"></script>
     <script src="reagent-checklists.js?v=20260827a"></script>

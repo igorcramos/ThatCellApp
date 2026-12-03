@@ -35,6 +35,9 @@
   let plans;
   let plan;
   let editingLabel;
+  let anchor;
+  let report;
+  const t = (value) => window.translateAppText?.(value) ?? value;
 
   function newPlan() {
     return {
@@ -110,6 +113,53 @@
     updateSelection();
   }
 
+  function selectWell(event, grid, row, column) {
+    if (event.shiftKey && anchor) {
+      const [fromRow, fromColumn] = anchor;
+      for (let r = Math.min(row, fromRow); r <= Math.max(row, fromRow); r++) {
+        for (let c = Math.min(column, fromColumn); c <= Math.max(column, fromColumn); c++) {
+          selection.add(grid[r][c]);
+        }
+      }
+      updateSelection();
+      return;
+    }
+    anchor = [row, column];
+    toggleGroup([grid[row][column]]);
+  }
+
+  function labelsFor(well) {
+    return plan.labels.filter((label) => well?.labels.includes(label.id));
+  }
+
+  function conditionGroups(ids) {
+    const groups = new Map();
+    ids.forEach((id) => {
+      const well = plan.wells[id];
+      if (!well || (!well.condition && well.color === "none")) return;
+      const key = JSON.stringify([well.condition, well.color]);
+      if (!groups.has(key)) groups.set(key, { condition: well.condition, color: well.color, ids: [] });
+      groups.get(key).ids.push(id);
+    });
+    return [...groups.values()];
+  }
+
+  function renderLegend(ids) {
+    const list = get("Legend");
+    list.replaceChildren();
+    conditionGroups(ids).forEach(({ condition, color, ids: group }) => {
+      const chip = button(`${condition || t(colors[color][0])} · ${group.length}`, () => {
+        anchor = null;
+        toggleGroup(group);
+      });
+      chip.title = group.join(", ");
+      chip.style.setProperty("--well-color", colors[color]?.[1] ?? "var(--line)");
+      const item = document.createElement("li");
+      item.append(chip);
+      list.append(item);
+    });
+  }
+
   function updateSelection() {
     map.querySelectorAll("[data-well]").forEach((well) => {
       well.setAttribute("aria-pressed", String(selection.has(well.dataset.well)));
@@ -125,7 +175,7 @@
     grid[0].forEach((_, column) => {
       const cell = document.createElement("th");
       cell.scope = "col";
-      cell.append(button(String(column + 1), () => toggleGroup(grid.map((row) => row[column]))));
+      cell.append(button(String(column + 1), () => { anchor = null; toggleGroup(grid.map((row) => row[column])); }));
       heading.append(cell);
     });
     const body = document.createElement("tbody");
@@ -133,13 +183,13 @@
       const tr = body.insertRow();
       const cell = document.createElement("th");
       cell.scope = "row";
-      cell.append(button(String.fromCharCode(65 + index), () => toggleGroup(row)));
+      cell.append(button(String.fromCharCode(65 + index), () => { anchor = null; toggleGroup(row); }));
       tr.append(cell);
-      row.forEach((id) => {
+      row.forEach((id, column) => {
         const well = plan.wells[id];
-        const labels = plan.labels.filter((label) => well?.labels.includes(label.id));
+        const labels = labelsFor(well);
         const details = [well?.sample, well?.condition, ...labels.map((label) => label.fluorophore)].filter(Boolean);
-        const tile = button(id, () => toggleGroup([id]), "planning-well");
+        const tile = button(id, (event) => selectWell(event, grid, index, column), "planning-well");
         tile.dataset.well = id;
         tile.setAttribute("aria-pressed", String(selection.has(id)));
         tile.setAttribute("aria-label", [id, ...details, well?.notes].filter(Boolean).join(", "));
@@ -163,9 +213,9 @@
     });
     map.replaceChildren(head, body);
     const ids = grid.flat();
+    renderLegend(ids);
     const mapped = ids.filter((id) => plan.wells[id]).length;
     const hidden = Object.keys(plan.wells).length - mapped;
-    const t = window.translateAppText ?? ((value) => value);
     get("Summary").textContent = `${mapped}/${ids.length} ${t("positions mapped")}`
       + (hidden ? ` · ${hidden} ${t("saved outside this format")}` : "");
   }
@@ -174,7 +224,6 @@
     changes.clear();
     labelChanges.clear();
     get("WellFields").disabled = !selection.size;
-    const t = window.translateAppText ?? ((value) => value);
     get("Selection").textContent = selection.size
       ? `${selection.size} ${t("selected")} · ${[...selection].slice(0, 8).join(", ")}${selection.size > 8 ? ", …" : ""}`
       : "Select wells on the map.";
@@ -250,12 +299,14 @@
     get("Custom").hidden = plan.format !== "custom";
     preset.value = "";
     [...preset.options].slice(2).forEach((item) => { item.disabled = plan.format !== "96 well"; });
+    anchor = null;
     selection.clear();
     renderMap();
     renderWellEditor();
   }
 
   function renderPlan() {
+    if (get("Report").open) get("Report").close();
     renderPlanOptions();
     get("Name").value = plan.name;
     format.value = plan.format;
@@ -316,12 +367,14 @@
     const ids = preset.value === "all" ? grid.flat() :
       preset.value === "60" ? grid.slice(1, 7).flatMap((row) => row.slice(1, 11)) :
         grid.slice(2, 6).flatMap((row) => row.slice(2, 10));
+    anchor = null;
     selection.clear();
     ids.forEach((id) => selection.add(id));
     preset.value = "";
     updateSelection();
   });
   get("Deselect").addEventListener("click", () => {
+    anchor = null;
     selection.clear();
     updateSelection();
   });
@@ -370,6 +423,196 @@
     renderWellEditor();
     save();
   });
+  function reportData() {
+    const grid = positions();
+    const ids = grid.flat();
+    const mapped = ids.filter((id) => plan.wells[id]);
+    const [rowCount, columnCount] = dimensions();
+    const vessel = plan.format === "custom" ? `${t("Slide / custom")} (${rowCount} × ${columnCount})` : t(formats[plan.format][0]);
+    const date = new Intl.DateTimeFormat(window.getAppLocale?.(), { dateStyle: "medium" }).format(new Date());
+    return {
+      name: plan.name === "Untitled plan" ? t(plan.name) : plan.name,
+      subtitle: [vessel, t(plan.mode === "live" ? "Live" : "Fixed"), date, `${mapped.length}/${ids.length} ${t("positions mapped")}`].join(" · "),
+      omitted: Object.keys(plan.wells).length - mapped.length,
+      grid,
+      groups: conditionGroups(ids),
+      headers: ["Well", "Sample ID", "Condition", "Well color", "Targets and fluorophores", "Notes"].map(t),
+      rows: mapped.map((id) => {
+        const well = plan.wells[id];
+        return [id, well.sample, well.condition, t(colors[well.color]?.[0] ?? "No color"),
+          labelsFor(well).map(({ target, fluorophore }) => `${target} · ${fluorophore}`).join("; "), well.notes];
+      }),
+    };
+  }
+
+  function drawFigure(data) {
+    const columns = data.grid[0].length;
+    const cellWidth = Math.min(178, Math.floor(960 / columns));
+    const cellHeight = 58;
+    const width = Math.max(620, columns * cellWidth + 90);
+    const legendColumns = Math.max(2, Math.floor(width / 215));
+    const legendRows = Math.ceil(data.groups.length / legendColumns);
+    const height = 155 + data.grid.length * cellHeight + legendRows * 24;
+    const canvas = document.createElement("canvas");
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", t("Plate map"));
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+
+    function write(value, x, y, maxWidth, font, ink = "#17251f") {
+      ctx.font = font;
+      ctx.fillStyle = ink;
+      const text = String(value ?? "").replace(/\s+/g, " ");
+      let clipped = text;
+      if (ctx.measureText(clipped).width > maxWidth) {
+        const chars = Array.from(text);
+        while (chars.length && ctx.measureText(chars.join("") + "…").width > maxWidth) chars.pop();
+        clipped = chars.join("") + "…";
+      }
+      ctx.fillText(clipped, x, y);
+    }
+
+    write(data.name, 28, 40, width - 56, "bold 24px system-ui");
+    write(data.subtitle, 28, 65, width - 56, "13px system-ui", "#46574f");
+    const startX = (width - columns * cellWidth) / 2;
+    data.grid[0].forEach((_, column) => write(column + 1, startX + column * cellWidth + 10, 95, 30, "bold 12px system-ui"));
+    data.grid.forEach((row, index) => {
+      const y = 104 + index * cellHeight;
+      write(String.fromCharCode(65 + index), startX - 21, y + 28, 20, "bold 12px system-ui");
+      row.forEach((id, column) => {
+        const x = startX + column * cellWidth;
+        const well = plan.wells[id];
+        const color = colors[well?.color]?.[1];
+        ctx.fillStyle = color ? `${color}30` : "#f4f7f6";
+        ctx.fillRect(x, y, cellWidth - 5, cellHeight - 5);
+        ctx.strokeStyle = "#ced8d3";
+        ctx.strokeRect(x, y, cellWidth - 5, cellHeight - 5);
+        if (color) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, y, 4, cellHeight - 5);
+        }
+        write(id, x + 9, y + 15, cellWidth - 16, "bold 11px system-ui");
+        write(well?.sample || well?.condition, x + 9, y + 30, cellWidth - 17, "12px system-ui");
+        write(well?.sample && well.condition ? well.condition :
+          labelsFor(well).map((label) => label.fluorophore).join(", "), x + 9, y + 44, cellWidth - 17, "10px system-ui");
+      });
+    });
+    const legendWidth = (width - 56) / legendColumns;
+    data.groups.forEach(({ condition, color, ids }, index) => {
+      const x = 28 + (index % legendColumns) * legendWidth;
+      const y = 125 + data.grid.length * cellHeight + Math.floor(index / legendColumns) * 24;
+      ctx.fillStyle = colors[color]?.[1] ?? "#cbd5d0";
+      ctx.fillRect(x, y - 10, 10, 10);
+      write(`${condition || t(colors[color][0])} (${ids.length})`, x + 16, y, legendWidth - 24, "12px system-ui");
+    });
+    return canvas;
+  }
+
+  function textElement(tag, value) {
+    const element = document.createElement(tag);
+    element.textContent = value;
+    return element;
+  }
+
+  function renderReport() {
+    const data = reportData();
+    const figure = drawFigure(data);
+    const table = document.createElement("table");
+    table.className = "planning-report-table";
+    const head = table.createTHead().insertRow();
+    data.headers.forEach((name) => {
+      const cell = textElement("th", name);
+      cell.scope = "col";
+      head.append(cell);
+    });
+    const body = table.createTBody();
+    data.rows.forEach((row) => {
+      const tr = body.insertRow();
+      row.forEach((value) => { tr.insertCell().textContent = value; });
+    });
+    const content = get("ReportContent");
+    content.replaceChildren(figure, textElement("h3", t("Well assignments")));
+    if (data.rows.length) content.append(table);
+    else content.append(textElement("p", t("No wells have been mapped.")));
+    if (data.omitted) content.append(textElement("p", `${data.omitted} ${t("saved outside this format")}`));
+    report = { data, table, figure };
+    get("CopyTable").disabled = !data.rows.length;
+    get("DownloadTable").disabled = !data.rows.length;
+    get("ExportStatus").textContent = "";
+  }
+
+  function download(blob, extension) {
+    if (!blob) return;
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    const filename = report.data.name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "plate-map";
+    link.href = url;
+    link.download = `${filename}.${extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportRows() {
+    return [report.data.headers, ...report.data.rows];
+  }
+
+  get("OpenReport").addEventListener("click", () => {
+    renderReport();
+    get("Report").showModal();
+  });
+  get("DownloadTable").addEventListener("click", () => {
+    const csv = exportRows().map((row) => row.map((value) => {
+      const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    }).join(",")).join("\r\n");
+    download(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), "csv");
+  });
+  get("CopyTable").addEventListener("click", async () => {
+    const plain = exportRows().map((row) => row.map((value) => value.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+    try {
+      if (!window.ClipboardItem) throw Error("Rich clipboard unavailable");
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([report.table.outerHTML], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      })]);
+      get("ExportStatus").textContent = t("Table copied.");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(plain);
+        get("ExportStatus").textContent = t("Table copied as tab-separated text.");
+      } catch {
+        get("ExportStatus").textContent = t("Clipboard blocked. Use Download CSV.");
+      }
+    }
+  });
+  get("DownloadFigure").addEventListener("click", () => {
+    report.figure.toBlob((blob) => download(blob, "png"), "image/png");
+  });
+  get("PrintReport").addEventListener("click", () => {
+    const printable = document.createElement("article");
+    printable.id = "planningPrintPage";
+    printable.className = "print-schedule";
+    const image = document.createElement("img");
+    image.alt = t("Plate map");
+    image.src = report.figure.toDataURL("image/png");
+    const details = [...get("ReportContent").children].slice(1).map((node) => node.cloneNode(true));
+    printable.append(image, ...details);
+    const cleanup = () => {
+      document.body.classList.remove("planning-printing");
+      printable.remove();
+    };
+    image.addEventListener("load", () => {
+      document.body.classList.add("planning-printing");
+      window.addEventListener("afterprint", cleanup, { once: true });
+      window.print();
+    }, { once: true });
+    document.body.append(printable);
+  });
+
   get("CancelLabel").addEventListener("click", resetLabelForm);
   window.addEventListener("app:languagechange", () => {
     if (!plan) return;
