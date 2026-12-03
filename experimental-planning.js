@@ -107,13 +107,25 @@
     return element;
   }
 
+  function hasDraft() {
+    return changes.size > 0 || labelChanges.size > 0;
+  }
+
+  function keepWellDraft() {
+    if (!hasDraft()) return false;
+    status.textContent = t("Apply or discard your well edits first.");
+    return true;
+  }
+
   function toggleGroup(group) {
+    if (keepWellDraft()) return;
     const remove = group.every((id) => selection.has(id));
     group.forEach((id) => remove ? selection.delete(id) : selection.add(id));
     updateSelection();
   }
 
   function selectWell(event, grid, row, column) {
+    if (keepWellDraft()) return;
     if (event.shiftKey && anchor) {
       const [fromRow, fromColumn] = anchor;
       for (let r = Math.min(row, fromRow); r <= Math.max(row, fromRow); r++) {
@@ -223,6 +235,7 @@
   function renderWellEditor() {
     changes.clear();
     labelChanges.clear();
+    get("DiscardWellEdits").hidden = true;
     get("WellFields").disabled = !selection.size;
     get("Selection").textContent = selection.size
       ? `${selection.size} ${t("selected")} · ${[...selection].slice(0, 8).join(", ")}${selection.size > 8 ? ", …" : ""}`
@@ -246,7 +259,10 @@
       const assigned = records.filter((well) => well?.labels.includes(label.id)).length;
       checkbox.checked = assigned > 0 && assigned === records.length;
       checkbox.indeterminate = assigned > 0 && assigned < records.length;
-      checkbox.addEventListener("change", () => labelChanges.set(label.id, checkbox.checked));
+      checkbox.addEventListener("change", () => {
+        labelChanges.set(label.id, checkbox.checked);
+        get("DiscardWellEdits").hidden = false;
+      });
       wrapper.append(checkbox, `${label.target} · ${label.fluorophore}`);
       controls.append(wrapper);
     });
@@ -275,6 +291,7 @@
         get("CancelLabel").hidden = false;
         labelForm.elements.target.focus();
       }, "secondary-button"), button("Remove", () => {
+        if (keepWellDraft()) return;
         if (Object.values(plan.wells).some((well) => well.labels.includes(label.id))) {
           status.textContent = "Unassign this label from its wells before removing it.";
           return;
@@ -323,11 +340,13 @@
   Object.entries(colors).forEach(([id, [label]]) => option(wellForm.elements.color, id, label));
 
   planSelect.addEventListener("change", () => {
+    if (keepWellDraft()) { planSelect.value = plan.id; return; }
     plan = plans.find((item) => item.id === planSelect.value);
     renderPlan();
     save();
   });
   get("New").addEventListener("click", () => {
+    if (keepWellDraft()) return;
     plan = newPlan();
     plans.push(plan);
     renderPlan();
@@ -345,12 +364,14 @@
     save();
   });
   format.addEventListener("change", () => {
+    if (keepWellDraft()) { format.value = plan.format; return; }
     plan.format = format.value;
     renderLayout();
     save();
   });
   for (const key of ["rows", "columns"]) {
     get(key === "rows" ? "Rows" : "Columns").addEventListener("change", (event) => {
+      if (keepWellDraft()) { event.target.value = plan[key]; return; }
       if (!event.target.checkValidity()) {
         event.target.reportValidity();
         event.target.value = plan[key];
@@ -363,6 +384,7 @@
   }
   preset.addEventListener("change", () => {
     if (!preset.value) return;
+    if (keepWellDraft()) { preset.value = ""; return; }
     const grid = positions();
     const ids = preset.value === "all" ? grid.flat() :
       preset.value === "60" ? grid.slice(1, 7).flatMap((row) => row.slice(1, 11)) :
@@ -374,13 +396,21 @@
     updateSelection();
   });
   get("Deselect").addEventListener("click", () => {
+    if (keepWellDraft()) return;
     anchor = null;
     selection.clear();
     updateSelection();
   });
 
   wellForm.addEventListener("input", (event) => {
-    if (fields.includes(event.target.name)) changes.add(event.target.name);
+    if (fields.includes(event.target.name)) {
+      changes.add(event.target.name);
+      get("DiscardWellEdits").hidden = false;
+    }
+  });
+  get("DiscardWellEdits").addEventListener("click", () => {
+    renderWellEditor();
+    status.textContent = t("Unapplied well edits discarded.");
   });
   wellForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -403,6 +433,7 @@
   });
   labelForm.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (keepWellDraft()) return;
     const target = labelForm.elements.target.value.trim();
     const fluorophore = labelForm.elements.fluorophore.value.trim();
     if (!target || !fluorophore) return;
@@ -545,11 +576,11 @@
     get("ExportStatus").textContent = "";
   }
 
-  function download(blob, extension) {
+  function download(blob, extension, reportName = report.data.name) {
     if (!blob) return;
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
-    const filename = report.data.name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "plate-map";
+    const filename = reportName.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "plate-map";
     link.href = url;
     link.download = `${filename}.${extension}`;
     link.click();
@@ -560,23 +591,32 @@
     return [report.data.headers, ...report.data.rows];
   }
 
+  // Keep text literal when exporting to spreadsheet-aware applications.
+  const spreadsheetValue = (value) => /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+
   get("OpenReport").addEventListener("click", () => {
+    if (keepWellDraft()) return;
     renderReport();
     get("Report").showModal();
   });
   get("DownloadTable").addEventListener("click", () => {
     const csv = exportRows().map((row) => row.map((value) => {
-      const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+      const safe = spreadsheetValue(value);
       return '"' + safe.replaceAll('"', '""') + '"';
     }).join(",")).join("\r\n");
     download(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), "csv");
   });
   get("CopyTable").addEventListener("click", async () => {
-    const plain = exportRows().map((row) => row.map((value) => value.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+    const plain = exportRows().map((row) => row.map((value) =>
+      spreadsheetValue(value.replace(/[\t\r\n]+/g, " "))).join("\t")).join("\n");
+    const clipboardTable = report.table.cloneNode(true);
+    clipboardTable.querySelectorAll("td").forEach((cell) => {
+      cell.textContent = spreadsheetValue(cell.textContent);
+    });
     try {
       if (!window.ClipboardItem) throw Error("Rich clipboard unavailable");
       await navigator.clipboard.write([new ClipboardItem({
-        "text/html": new Blob([report.table.outerHTML], { type: "text/html" }),
+        "text/html": new Blob([clipboardTable.outerHTML], { type: "text/html" }),
         "text/plain": new Blob([plain], { type: "text/plain" }),
       })]);
       get("ExportStatus").textContent = t("Table copied.");
@@ -590,7 +630,8 @@
     }
   });
   get("DownloadFigure").addEventListener("click", () => {
-    report.figure.toBlob((blob) => download(blob, "png"), "image/png");
+    const { figure, data } = report;
+    figure.toBlob((blob) => download(blob, "png", data.name), "image/png");
   });
   get("PrintReport").addEventListener("click", () => {
     const printable = document.createElement("article");
@@ -598,7 +639,6 @@
     printable.className = "print-schedule";
     const image = document.createElement("img");
     image.alt = t("Plate map");
-    image.src = report.figure.toDataURL("image/png");
     const details = [...get("ReportContent").children].slice(1).map((node) => node.cloneNode(true));
     printable.append(image, ...details);
     const cleanup = () => {
@@ -610,14 +650,16 @@
       window.addEventListener("afterprint", cleanup, { once: true });
       window.print();
     }, { once: true });
+    image.addEventListener("error", cleanup, { once: true });
     document.body.append(printable);
+    image.src = report.figure.toDataURL("image/png");
   });
 
   get("CancelLabel").addEventListener("click", resetLabelForm);
   window.addEventListener("app:languagechange", () => {
     if (!plan) return;
     renderMap();
-    updateSelection();
+    if (!hasDraft()) updateSelection();
   });
   window.experimentalPlanning = { setOwner };
 })();

@@ -315,3 +315,233 @@
     break-inside: avoid;
   }
 }
+
+/* Bench view: keep navigation, well identity and selection readable at high density. */
+#experimentalPlanningView {
+  --planning-tray: color-mix(in srgb, var(--surface-muted) 86%, var(--surface));
+  --planning-edge: color-mix(in srgb, var(--line) 74%, var(--text));
+  --planning-inset: clamp(.75rem, 2vw, 1.125rem);
+}
+
+#experimentalPlanningView .planning-panel {
+  padding: var(--planning-inset);
+}
+
+#experimentalPlanningView .planning-panel h3 {
+  margin-bottom: .75rem;
+  font-size: 1.05rem;
+}
+
+#experimentalPlanningView .planning-controls label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: .84rem;
+  font-weight: 650;
+}
+
+#experimentalPlanningView .planning-controls label :is(input, select) {
+  color: var(--text);
+  font-size: .94rem;
+  font-weight: 500;
+}
+
+#experimentalPlanningView .planning-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 16.5rem);
+  gap: .875rem;
+}
+
+#experimentalPlanningView .planning-scroll {
+  max-height: min(67dvh, 32rem);
+  padding: 0;
+  border-color: var(--planning-edge);
+  background: var(--planning-tray);
+  overscroll-behavior: contain;
+  scroll-padding: 2.75rem .5rem .5rem 2.75rem;
+}
+
+#experimentalPlanningView .planning-map {
+  margin: 0;
+  border-spacing: 4px;
+}
+
+#experimentalPlanningView .planning-map:has(thead th:nth-child(7)) { min-width: 24rem; }
+#experimentalPlanningView .planning-map:has(thead th:nth-child(9)) { min-width: 31rem; }
+#experimentalPlanningView .planning-map:has(thead th:nth-child(13)) { min-width: 41rem; }
+
+#experimentalPlanningView .planning-map thead :is(td, th),
+#experimentalPlanningView .planning-map tbody th {
+  position: sticky;
+  background: var(--planning-tray);
+}
+
+#experimentalPlanningView .planning-map thead :is(td, th) {
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 4px var(--planning-tray);
+}
+
+#experimentalPlanningView .planning-map tbody th,
+#experimentalPlanningView .planning-map thead td {
+  inset-inline-start: 0;
+}
+
+#experimentalPlanningView .planning-map tbody th {
+  z-index: 1;
+  box-shadow: 4px 0 var(--planning-tray);
+}
+
+#experimentalPlanningView .planning-map thead td {
+  width: 2rem;
+  z-index: 3;
+}
+
+#experimentalPlanningView .planning-map th button {
+  min-height: 2rem;
+  font-size: .8rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+#experimentalPlanningView .planning-map th button:hover {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--planning-edge);
+}
+
+#experimentalPlanningView .planning-well {
+  position: relative;
+  min-height: 3.5rem;
+  border-color: var(--planning-edge);
+  font-variant-numeric: tabular-nums;
+}
+
+#experimentalPlanningView .planning-well:hover {
+  border-color: var(--accent);
+}
+
+#experimentalPlanningView .planning-well[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#experimentalPlanningView .planning-well[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: .32rem;
+  inset-inline-end: .27rem;
+  width: .33rem;
+  height: .51rem;
+  border: solid var(--text);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+#experimentalPlanningView .planning-well .planning-detail {
+  line-height: 1.22;
+}
+
+#experimentalPlanningView :is(.planning-map, .planning-legend) button:focus-visible {
+  outline: 2px dashed var(--text);
+  outline-offset: -4px;
+}
+
+#experimentalPlanningView .planning-legend {
+  margin-block: .75rem .25rem;
+}
+
+#experimentalPlanningView .planning-legend button {
+  --_chip-color: var(--well-color, var(--line));
+  min-height: 2rem;
+  padding-inline: .7rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--_chip-color) 13%, var(--surface));
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+#experimentalPlanningView .planning-legend button:hover {
+  background: color-mix(in srgb, var(--_chip-color) 25%, var(--surface));
+}
+
+#experimentalPlanningView :is(#planningSelection, #planningSummary) {
+  border-radius: .5rem;
+  color: var(--text);
+  font-size: .83rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#experimentalPlanningView #planningSelection {
+  min-height: 2.25rem;
+  margin: 0 0 .75rem;
+  padding: .5rem .65rem;
+  background: var(--accent-soft);
+}
+
+#experimentalPlanningView .planning-wells:has(#planningWellFields:disabled) #planningSelection {
+  background: var(--planning-tray);
+  color: var(--muted);
+}
+
+#experimentalPlanningView #planningSummary {
+  margin-top: .625rem;
+}
+
+#experimentalPlanningView #planningWellFields fieldset {
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+}
+
+#experimentalPlanningView #planningWellFields legend {
+  padding-inline: .25rem;
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+#experimentalPlanningView #planningWellLabels label {
+  align-items: center;
+}
+
+#experimentalPlanningView #planningWellLabels input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1rem;
+  min-height: 1rem;
+  margin-inline: 0 .15rem;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 65rem) {
+  #experimentalPlanningView .planning-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@media (max-width: 40rem) {
+  #experimentalPlanningView .planning-report-tools {
+    position: relative;
+    padding: .75rem;
+  }
+
+  #experimentalPlanningView #planningReportContent {
+    padding: .75rem;
+  }
+
+  #experimentalPlanningView #planningReportContent .planning-report-table {
+    min-width: 32rem;
+  }
+}
+
+@media (forced-colors: active) {
+  #experimentalPlanningView .planning-well[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  #experimentalPlanningView .planning-well[aria-pressed="true"]::after {
+    border-color: Highlight;
+  }
+}
