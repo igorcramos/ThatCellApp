@@ -32,6 +32,7 @@ jobs:
           cp reagent-inventory.js reagent-operations.js reagent-checklists.js culture-media.js _site/
           cp barcode-scanner.js zxing-browser.min.js _site/
           cp theme.js culture-panel.js culture-panel.css experimental-planning.js experimental-planning.css _site/
+          cp antibody-catalog.js antibody-dilution.js antibody-dilution.css _site/
           cp -R assets _site/assets
           cp -R docs _site/docs
           touch _site/.nojekyll
