@@ -1,0 +1,166 @@
+.planning-panel {
+  min-width: 0;
+  padding: 18px;
+  margin-bottom: 14px;
+}
+
+.planning-panel h3 {
+  margin: 0 0 10px;
+}
+
+.planning-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.planning-controls .planning-controls {
+  margin-bottom: 0;
+}
+
+.planning-controls input[type="number"] {
+  width: 6rem;
+}
+
+.planning-panel [hidden] {
+  display: none;
+}
+
+.planning-muted,
+#planningStatus {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+#planningStatus:empty {
+  display: none;
+}
+
+.planning-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 290px);
+  gap: 14px;
+  align-items: start;
+}
+
+.planning-scroll {
+  overflow: auto;
+  margin-top: 12px;
+}
+
+.planning-map {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.planning-map th,
+.planning-map td {
+  padding: 0;
+  border: 0;
+}
+
+.planning-map button {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.planning-map th button {
+  width: 100%;
+  min-width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-muted);
+}
+
+.planning-well {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 2px;
+  width: 100%;
+  min-width: 4.25rem;
+  min-height: 3.3rem;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.planning-well[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.planning-well .planning-detail {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .72rem;
+}
+
+.planning-well.planning-colored {
+  background: color-mix(in srgb, var(--well-color) 23%, var(--surface));
+  box-shadow: inset 4px 0 var(--well-color);
+  padding-left: 9px;
+}
+
+.planning-wells fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.planning-wells fieldset:disabled {
+  opacity: .65;
+}
+
+.planning-wells legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+#planningWellLabels label {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.planning-labels {
+  padding: 0;
+  list-style: none;
+}
+
+.planning-labels li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.planning-labels span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+  .planning-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

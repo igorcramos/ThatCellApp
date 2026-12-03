@@ -3044,6 +3044,7 @@ function renderAuthState() {
   const requiresSignIn = state.authAvailable;
   const signedIn = Boolean(state.session && state.user);
   const accessPending = requiresSignIn && signedIn && state.profile?.is_active === false;
+  window.experimentalPlanning?.setOwner(signedIn && !accessPending ? currentUserId() : null);
   document.querySelectorAll(".app-shell").forEach((element) => {
     element.classList.toggle("is-hidden", requiresSignIn && (!signedIn || accessPending));
   });
