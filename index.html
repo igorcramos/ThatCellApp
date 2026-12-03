@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="reagent-operations.css?v=20260913c">
     <link rel="stylesheet" href="culture-media.css?v=20260831b">
     <link rel="stylesheet" href="culture-panel.css?v=20260913c">
+    <link rel="stylesheet" href="experimental-planning.css">
   </head>
   <body>
     <header class="app-header">
@@ -132,6 +133,7 @@
           <button class="tab" data-view="mediaView" type="button">Culture Media</button>
           <button class="tab" data-view="cryoView" type="button">Cryostock</button>
           <button class="tab" data-view="protocolsView" type="button">Protocols</button>
+          <button class="tab" data-view="experimentalPlanningView" type="button">Experimental Planning</button>
         </div>
       </div>
       <div class="nav-group" role="presentation">
@@ -787,6 +789,77 @@
             </div>
           </div>
           <div id="membersList" class="item-list member-list"></div>
+        </div>
+      </section>
+
+      <section class="view" id="experimentalPlanningView" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Experimental Planning</h2>
+            <p>Map samples and fluorescence labels for fixed or live imaging.</p>
+          </div>
+        </div>
+        <div class="table-panel planning-panel">
+          <div class="planning-controls">
+            <label>Plan<select id="planningPlanSelect"></select></label>
+            <button class="secondary-button" id="planningNew" type="button">New plan</button>
+          </div>
+          <div class="planning-controls">
+            <label>Plan name<input id="planningName" maxlength="100"></label>
+            <label>Vessel format<select id="planningFormat"></select></label>
+            <label>Imaging mode
+              <select id="planningMode"><option value="fixed">Fixed</option><option value="live">Live</option></select>
+            </label>
+            <div class="planning-controls" id="planningCustom" hidden>
+              <label>Rows<input id="planningRows" type="number" min="1" max="8" required></label>
+              <label>Columns<input id="planningColumns" type="number" min="1" max="12" required></label>
+            </div>
+          </div>
+          <p class="planning-muted">Plans are stored in this browser.</p>
+          <p id="planningStatus" role="status"></p>
+        </div>
+        <div class="planning-workspace">
+          <div class="table-panel planning-panel">
+            <h3>Plate map</h3>
+            <div class="planning-controls">
+              <label>Select positions<select id="planningPreset">
+                <option value="">Choose a preset</option>
+                <option value="all">All positions</option>
+                <option value="60">Center 60</option>
+                <option value="32">Center 32</option>
+              </select></label>
+              <button class="secondary-button" id="planningDeselect" type="button">Deselect all</button>
+            </div>
+            <p class="planning-muted">Click wells to toggle selection. Click a row or column label to select the group.</p>
+            <div class="planning-scroll"><table class="planning-map" id="planningMap" aria-label="Plate map"></table></div>
+            <p id="planningSummary" class="planning-muted"></p>
+          </div>
+          <form class="table-panel planning-panel planning-wells" id="planningWellForm">
+            <h3>Well assignments</h3>
+            <p id="planningSelection" aria-live="polite"></p>
+            <fieldset id="planningWellFields" disabled>
+              <label>Sample ID<input name="sample" maxlength="100"></label>
+              <label>Condition<input name="condition" maxlength="100"></label>
+              <label>Notes<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+              <label>Well color<select name="color"></select></label>
+              <fieldset>
+                <legend>Targets and fluorophores</legend>
+                <div id="planningWellLabels"></div>
+              </fieldset>
+              <button class="primary-button" type="submit">Apply to selected wells</button>
+            </fieldset>
+          </form>
+        </div>
+        <div class="table-panel planning-panel">
+          <h3>Fluorescence panel</h3>
+          <p class="planning-muted">Add target and fluorophore pairs here, then assign them to wells.</p>
+          <form class="planning-controls" id="planningLabelForm">
+            <label>Target<input name="target" required maxlength="100" placeholder="e.g. RAB5"></label>
+            <label>Fluorophore<input name="fluorophore" required maxlength="100" placeholder="e.g. Alexa Fluor 555"></label>
+            <button class="secondary-button" type="submit">Add label</button>
+            <button class="secondary-button" id="planningCancelLabel" type="button" hidden>Cancel</button>
+          </form>
+          <ul class="planning-labels" id="planningPanel"></ul>
         </div>
       </section>
 
@@ -1745,13 +1818,14 @@
 
     <script src="supabase-js.min.js?v=20260714a"></script>
     <script src="supabase-local.js?v=20260714a"></script>
-    <script src="i18n.js?v=20260913a"></script>
+    <script src="i18n.js?v=20261203a"></script>
     <script src="zxing-browser.min.js?v=0.2.0"></script>
     <script src="barcode-scanner.js?v=20260810a"></script>
     <script src="schedule-calendar.js?v=20260809a"></script>
     <script src="shared-library.js?v=20260812b"></script>
     <script src="culture-panel.js?v=20260913a"></script>
-    <script src="app.js?v=20261013d"></script>
+    <script src="experimental-planning.js"></script>
+    <script src="app.js?v=20261203a"></script>
     <script src="reagent-inventory.js?v=20260827c"></script>
     <script src="reagent-checklists.js?v=20260827a"></script>
     <script src="reagent-operations.js?v=20260827c"></script>
