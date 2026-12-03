@@ -1,0 +1,38 @@
+.antibody-dilution:empty { display: none; }
+.antibody-dilution .antibody-dilution-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: .75rem;
+  margin-top: .85rem;
+}
+.antibody-dilution .antibody-dilution-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .5rem;
+}
+.antibody-dilution select, .antibody-dilution input { min-width: 0; width: 100%; }
+.antibody-dilution .antibody-dilution-form label { min-width: 0; }
+.antibody-dilution .antibody-dilution-form [type="submit"] { justify-self: start; align-self: end; }
+.antibody-dilution .antibody-dilution-form small { color: var(--muted, inherit); font-weight: normal; }
+.antibody-dilution .antibody-dilution-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .6rem;
+  margin: .95rem 0 .45rem;
+}
+.antibody-dilution .antibody-dilution-results > div {
+  padding: .55rem .8rem;
+  border: 1px solid var(--line, #aeb9b3);
+  border-radius: .55rem;
+}
+.antibody-dilution .antibody-dilution-results dt { font-size: .85rem; color: var(--muted, inherit); }
+.antibody-dilution .antibody-dilution-results dd {
+  font-size: 1.12rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: .2rem 0 0;
+}
+.antibody-dilution .antibody-dilution-error { font-weight: 650; margin: .8rem 0 0; }
+.antibody-dilution [hidden] { display: none !important; }

@@ -27,6 +27,17 @@
   const wellForm = get("WellForm");
   const labelForm = get("LabelForm");
   const status = get("Status");
+  const antibodyForm = get("AntibodyForm");
+  const antibodyFields = ["vendor", "catalog", "role", "name", "target", "host", "clone", "conjugate"];
+  const antibodyChanges = new Map();
+  let antibodies = [];
+  const defaultLabs = ["Victor Lab", "GenomaUSP / Passos-Bueno Lab"];
+  let customLabs = [];
+  const customLabValue = "__custom_lab__";
+  const unassignedLabValue = "__no_lab__";
+  let editingAntibody = null;
+  let antibodySource = "";
+  let antibodyLookupVersion = 0;
   const fields = ["sample", "condition", "notes", "color"];
   const selection = new Set();
   const changes = new Set();
@@ -60,10 +71,12 @@
 
   function save() {
     try {
-      localStorage.setItem(storageKey(), JSON.stringify({ plans, active: plan.id }));
+      localStorage.setItem(storageKey(), JSON.stringify({ plans, active: plan.id, antibodies, customLabs }));
       status.textContent = "Plan saved in this browser.";
+      return true;
     } catch {
       status.textContent = "Browser storage is unavailable. Changes may be lost when you leave.";
+      return false;
     }
   }
 
@@ -77,6 +90,13 @@
     } catch {
       readFailed = true;
     }
+    antibodies = Array.isArray(saved?.antibodies) ? saved.antibodies : [];
+    customLabs = Array.isArray(saved?.customLabs) ? saved.customLabs.filter((value) => typeof value === "string") : [];
+    get("AntibodyFilter").value = "";
+    get("AntibodyLabFilter").value = "";
+    renderLabOptions();
+    resetAntibodyForm();
+    renderAntibodyLibrary();
     plans = saved?.plans?.length ? saved.plans : [newPlan()];
     plan = plans.find((item) => item.id === saved?.active) || plans[0];
     renderPlan();
@@ -108,7 +128,7 @@
   }
 
   function hasDraft() {
-    return changes.size > 0 || labelChanges.size > 0;
+    return changes.size > 0 || labelChanges.size > 0 || antibodyChanges.size > 0;
   }
 
   function keepWellDraft() {
@@ -200,20 +220,22 @@
       row.forEach((id, column) => {
         const well = plan.wells[id];
         const labels = labelsFor(well);
-        const details = [well?.sample, well?.condition, ...labels.map((label) => label.fluorophore)].filter(Boolean);
+        const wellAntibodies = antibodiesFor(well);
+        const channels = [...new Set([...labels.map((label) => label.fluorophore), ...wellAntibodies.map((entry) => entry.conjugate)].filter(Boolean))];
+        const details = [well?.sample, well?.condition, ...channels, ...wellAntibodies.map((entry) => entry.name)].filter(Boolean);
         const tile = button(id, (event) => selectWell(event, grid, index, column), "planning-well");
         tile.dataset.well = id;
         tile.setAttribute("aria-pressed", String(selection.has(id)));
         tile.setAttribute("aria-label", [id, ...details, well?.notes].filter(Boolean).join(", "));
         tile.title = [id, well?.sample, well?.condition,
-          ...labels.map((label) => `${label.target} · ${label.fluorophore}`), well?.notes].filter(Boolean).join("\n");
+          ...labels.map((label) => `${label.target} · ${label.fluorophore}`), ...wellAntibodies.map(antibodySummary), well?.notes].filter(Boolean).join("\n");
         const color = colors[well?.color]?.[1];
         if (color) {
           tile.classList.add("planning-colored");
           tile.style.setProperty("--well-color", color);
         }
         [[well?.sample, well?.condition].filter(Boolean).join(" · "),
-          labels.map((label) => label.fluorophore).join(", "), well?.notes]
+          channels.join(", ") || wellAntibodies.map((entry) => entry.target || entry.name).join(", "), well?.notes]
           .filter(Boolean).forEach((value) => {
             const detail = document.createElement("span");
             detail.className = "planning-detail";
@@ -232,9 +254,285 @@
       + (hidden ? ` · ${hidden} ${t("saved outside this format")}` : "");
   }
 
+  function antibodiesFor(well) {
+    return Array.isArray(well?.antibodies) ? well.antibodies : [];
+  }
+
+  const roleName = (role) => t(role === "secondary" ? "Secondary" : "Primary");
+  function antibodySummary(entry, showRole = true, details = false) {
+    const identity = [entry.vendor, entry.catalog && `#${entry.catalog}`].filter(Boolean).join(" ");
+    return [showRole ? `${roleName(entry.role)}: ${entry.name}` : entry.name, identity,
+      details && entry.target && entry.target !== entry.name ? `${t("Target / specificity")}: ${entry.target}` : "",
+      details && entry.host ? `${t("Host species")}: ${entry.host}` : "",
+      details && entry.clone ? `${t("Clone")}: ${entry.clone}` : "", entry.conjugate,
+      entry.lab ? `${t("Lab")}: ${entry.lab}` : ""].filter(Boolean).join(" · ");
+  }
+
+  function renderWellAntibodies() {
+    const list = get("WellAntibodies");
+    const filter = get("AntibodyFilter").value.trim().toLocaleLowerCase();
+    const lab = get("AntibodyLabFilter").value;
+    const matches = antibodies.filter((entry) => (!lab || (lab === unassignedLabValue ? !entry.lab : entry.lab === lab))
+      && (!filter || [...antibodyFields.map((field) => entry[field]), entry.lab, roleName(entry.role)]
+        .filter(Boolean).join(" ").toLocaleLowerCase().includes(filter)));
+    list.replaceChildren();
+    if (!matches.length) {
+      list.textContent = t(antibodies.length ? "No antibodies match this filter." : "Save antibodies in the antibody library first.");
+      return;
+    }
+    for (const role of ["primary", "secondary"]) {
+      const group = matches.filter((entry) => entry.role === role);
+      if (!group.length) continue;
+      const heading = document.createElement("strong");
+      heading.textContent = t(role === "primary" ? "Primary antibodies" : "Secondary antibodies");
+      list.append(heading);
+      group.forEach((entry) => {
+        const wrapper = document.createElement("label");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.dataset.antibodyId = entry.id;
+        const assigned = [...selection].filter((wellId) => antibodiesFor(plan.wells[wellId])
+          .some((saved) => saved.id === entry.id)).length;
+        checkbox.checked = antibodyChanges.get(entry.id) ?? (assigned > 0 && assigned === selection.size);
+        checkbox.indeterminate = !antibodyChanges.has(entry.id) && assigned > 0 && assigned < selection.size;
+        checkbox.addEventListener("change", () => {
+          antibodyChanges.set(entry.id, checkbox.checked);
+          get("DiscardWellEdits").hidden = false;
+        });
+        wrapper.append(checkbox, antibodySummary(entry, false));
+        list.append(wrapper);
+      });
+    }
+  }
+
+  function validAntibodySource(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setAntibodySource(value) {
+    antibodySource = validAntibodySource(value);
+    const source = get("AntibodySource");
+    source.hidden = !antibodySource;
+    const anchor = source.querySelector("a");
+    if (antibodySource) anchor.href = antibodySource;
+    else anchor.removeAttribute("href");
+  }
+
+  function labChoices() {
+    return [...new Set([...defaultLabs, ...customLabs, ...antibodies.map((entry) => entry.lab).filter(Boolean)])];
+  }
+
+  function renderLabOptions() {
+    const lab = antibodyForm.elements.lab;
+    const filter = get("AntibodyLabFilter");
+    const previousLab = lab.value;
+    const previousFilter = filter.value;
+    lab.replaceChildren();
+    filter.replaceChildren();
+    option(lab, "", t("Not specified"));
+    option(filter, "", t("All labs"));
+    option(filter, unassignedLabValue, t("Not specified"));
+    for (const name of labChoices()) {
+      option(lab, name, name);
+      option(filter, name, name);
+    }
+    option(lab, customLabValue, t("Other / add lab"));
+    lab.value = [...lab.options].some((item) => item.value === previousLab) ? previousLab : "";
+    filter.value = [...filter.options].some((item) => item.value === previousFilter) ? previousFilter : "";
+    renderCustomLabInput();
+  }
+
+  function renderCustomLabInput() {
+    const show = antibodyForm.elements.lab.value === customLabValue;
+    const input = antibodyForm.elements.customLab;
+    get("CustomLab").hidden = !show;
+    input.required = show;
+  }
+
+  function resetAntibodyForm() {
+    antibodyLookupVersion++;
+    editingAntibody = null;
+    antibodyForm.reset();
+    renderCustomLabInput();
+    get("AntibodyStatus").textContent = "";
+    get("AntibodyMatches").replaceChildren();
+    get("CancelAntibody").hidden = true;
+    get("LookupAntibody").disabled = false;
+    setAntibodySource("");
+  }
+
+  function isAntibodyAssigned(id) {
+    return plans.some((item) => Object.values(item.wells).some((well) =>
+      antibodiesFor(well).some((stored) => stored.id === id)));
+  }
+
+  function renderAntibodyLibrary() {
+    const list = get("AntibodyLibrary");
+    list.replaceChildren();
+    for (const entry of antibodies) {
+      const item = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = antibodySummary(entry, true, true);
+      item.append(title, button(t("Edit"), () => {
+        resetAntibodyForm();
+        editingAntibody = entry.id;
+        for (const field of antibodyFields) antibodyForm.elements[field].value = entry[field] || "";
+        antibodyForm.elements.lab.value = entry.lab || "";
+        renderCustomLabInput();
+        setAntibodySource(entry.sourceUrl);
+        get("CancelAntibody").hidden = false;
+        antibodyForm.elements.name.focus();
+      }, "secondary-button"), button(t("Remove"), () => {
+        if (keepWellDraft()) return;
+        if (isAntibodyAssigned(entry.id)) {
+          get("AntibodyStatus").textContent = t("Unassign this antibody from saved wells before removing it.");
+          return;
+        }
+        antibodies = antibodies.filter((item) => item.id !== entry.id);
+        if (editingAntibody === entry.id) resetAntibodyForm();
+        renderAntibodyLibrary();
+        renderWellAntibodies();
+        save();
+      }, "secondary-button"));
+      const safe = validAntibodySource(entry.sourceUrl);
+      if (safe) {
+        const source = document.createElement("a");
+        source.href = safe;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        source.textContent = t("Catalog source");
+        item.append(source);
+      }
+      list.append(item);
+    }
+  }
+
+  function populateAntibody(record) {
+    for (const field of antibodyFields) {
+      const input = antibodyForm.elements[field];
+      const value = record[field];
+      if (typeof value !== "string" || !value.trim()) continue;
+      if (field === "role" && !["primary", "secondary"].includes(value)) continue;
+      input.value = input.maxLength > 0 ? value.trim().slice(0, input.maxLength) : value.trim();
+    }
+    setAntibodySource(record.sourceUrl);
+    get("AntibodyMatches").replaceChildren();
+    get("AntibodyStatus").textContent = t("Review the catalog details before saving.");
+  }
+
+  get("LookupAntibody").addEventListener("click", async () => {
+    const vendor = antibodyForm.elements.vendor.value.trim();
+    const catalog = antibodyForm.elements.catalog.value.trim();
+    const lookup = window.antibodyCatalog?.lookup;
+    const state = get("AntibodyStatus");
+    const matches = get("AntibodyMatches");
+    matches.replaceChildren();
+    if (!catalog) {
+      state.textContent = t("Enter a catalog number first.");
+      antibodyForm.elements.catalog.focus();
+      return;
+    }
+    if (!lookup) {
+      state.textContent = t("Catalog lookup is unavailable. Enter product details manually.");
+      return;
+    }
+    const version = ++antibodyLookupVersion;
+    get("LookupAntibody").disabled = true;
+    state.textContent = t("Looking up catalog details…");
+    try {
+      const result = await lookup({ vendor, catalog });
+      if (version !== antibodyLookupVersion) return;
+      if (result.status === "found" && result.record) {
+        populateAntibody(result.record);
+      } else if (result.status === "ambiguous" && result.records?.length) {
+        state.textContent = t("Multiple products match. Choose the correct antibody.");
+        for (const record of result.records) {
+          const item = document.createElement("li");
+          item.append(button(antibodySummary(record, Boolean(record.role)), () => populateAntibody(record), "secondary-button"));
+          matches.append(item);
+        }
+      } else {
+        state.textContent = t("No verified match. Try adding the manufacturer or enter details manually.");
+        const url = validAntibodySource(result.searchUrl);
+        if (url) {
+          const link = document.createElement("a");
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = t("Search manufacturer catalog");
+          const item = document.createElement("li");
+          item.append(link);
+          matches.append(item);
+        }
+      }
+    } catch {
+      if (version === antibodyLookupVersion) {
+        state.textContent = t("Catalog lookup is unavailable. Enter product details manually.");
+      }
+    } finally {
+      if (version === antibodyLookupVersion) get("LookupAntibody").disabled = false;
+    }
+  });
+
+  antibodyForm.addEventListener("input", (event) => {
+    antibodyLookupVersion++;
+    get("LookupAntibody").disabled = false;
+    get("AntibodyMatches").replaceChildren();
+    get("AntibodyStatus").textContent = "";
+    if (["vendor", "catalog"].includes(event.target.name)) setAntibodySource("");
+  });
+
+  antibodyForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (keepWellDraft()) return;
+    const entry = Object.fromEntries(antibodyFields.map((field) => [field, antibodyForm.elements[field].value.trim()]));
+    if (!entry.name || !["primary", "secondary"].includes(entry.role)) return;
+    const existing = antibodies.find((item) => item.id === editingAntibody);
+    if (existing && existing.role !== entry.role && isAntibodyAssigned(existing.id)) {
+      get("AntibodyStatus").textContent = t("Unassign this antibody before changing its type.");
+      return;
+    }
+    const matchKey = (value) => value.toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+    if (entry.vendor && entry.catalog && antibodies.some((value) => value.id !== editingAntibody
+      && matchKey(value.vendor) === matchKey(entry.vendor) && matchKey(value.catalog) === matchKey(entry.catalog))) {
+      get("AntibodyStatus").textContent = t("This manufacturer and catalog number are already in your library.");
+      return;
+    }
+    const chosenLab = antibodyForm.elements.lab.value;
+    const typedLab = antibodyForm.elements.customLab.value.trim().replace(/\s+/g, " ");
+    if (chosenLab === customLabValue && !typedLab) return;
+    entry.lab = chosenLab === customLabValue
+      ? labChoices().find((lab) => lab.toLocaleLowerCase() === typedLab.toLocaleLowerCase()) || typedLab
+      : chosenLab;
+    if ([customLabValue, unassignedLabValue].includes(entry.lab)) return;
+    if (entry.lab && !labChoices().includes(entry.lab)) customLabs.push(entry.lab);
+    entry.id = editingAntibody || Date.now().toString(36) + Math.random().toString(36).slice(2);
+    entry.sourceUrl = antibodySource;
+    if (editingAntibody) antibodies = antibodies.map((item) => item.id === editingAntibody ? entry : item);
+    else antibodies.push(entry);
+    resetAntibodyForm();
+    renderLabOptions();
+    renderAntibodyLibrary();
+    renderWellAntibodies();
+    get("AntibodyStatus").textContent = save()
+      ? t("Antibody saved in this browser.")
+      : t("Browser storage is unavailable. Changes may be lost when you leave.");
+  });
+
+  get("CancelAntibody").addEventListener("click", resetAntibodyForm);
+  get("AntibodyFilter").addEventListener("input", renderWellAntibodies);
+  get("AntibodyLabFilter").addEventListener("change", renderWellAntibodies);
+  antibodyForm.elements.lab.addEventListener("change", renderCustomLabInput);
+
   function renderWellEditor() {
     changes.clear();
     labelChanges.clear();
+    antibodyChanges.clear();
     get("DiscardWellEdits").hidden = true;
     get("WellFields").disabled = !selection.size;
     get("Selection").textContent = selection.size
@@ -267,6 +565,7 @@
       controls.append(wrapper);
     });
     if (!plan.labels.length) controls.textContent = "Add pairs in the fluorescence panel.";
+    renderWellAntibodies();
   }
 
   function resetLabelForm() {
@@ -414,14 +713,24 @@
   });
   wellForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!selection.size || (!changes.size && !labelChanges.size)) return;
+    if (!selection.size || !hasDraft()) return;
     selection.forEach((id) => {
       const well = { sample: "", condition: "", notes: "", color: "none", labels: [], ...plan.wells[id] };
       changes.forEach((name) => { well[name] = wellForm.elements[name].value.trim(); });
       const labels = new Set(well.labels);
       labelChanges.forEach((checked, labelId) => checked ? labels.add(labelId) : labels.delete(labelId));
       well.labels = [...labels];
-      if (well.sample || well.condition || well.notes || well.labels.length || well.color !== "none") {
+      const assignments = new Map(antibodiesFor(well).map((entry) => [entry.id, entry]));
+      antibodyChanges.forEach((checked, antibodyId) => {
+        if (!checked) assignments.delete(antibodyId);
+        else {
+          const entry = antibodies.find((item) => item.id === antibodyId);
+          if (entry && !assignments.has(antibodyId)) assignments.set(antibodyId, { ...entry });
+        }
+      });
+      if (assignments.size) well.antibodies = [...assignments.values()];
+      else delete well.antibodies;
+      if (well.sample || well.condition || well.notes || well.labels.length || well.antibodies?.length || well.color !== "none") {
         plan.wells[id] = well;
       } else {
         delete plan.wells[id];
@@ -467,11 +776,14 @@
       omitted: Object.keys(plan.wells).length - mapped.length,
       grid,
       groups: conditionGroups(ids),
-      headers: ["Well", "Sample ID", "Condition", "Well color", "Targets and fluorophores", "Notes"].map(t),
+      headers: ["Well", "Sample ID", "Condition", "Well color", "Targets and fluorophores", "Primary antibodies", "Secondary antibodies", "Notes"].map(t),
       rows: mapped.map((id) => {
         const well = plan.wells[id];
         return [id, well.sample, well.condition, t(colors[well.color]?.[0] ?? "No color"),
-          labelsFor(well).map(({ target, fluorophore }) => `${target} · ${fluorophore}`).join("; "), well.notes];
+          labelsFor(well).map(({ target, fluorophore }) => `${target} · ${fluorophore}`).join("; "),
+          ...["primary", "secondary"].map((role) => antibodiesFor(well).filter((entry) => entry.role === role)
+            .map((entry) => antibodySummary(entry, false, true)).join("; ")),
+          well.notes];
       }),
     };
   }
@@ -529,7 +841,9 @@
         write(id, x + 9, y + 15, cellWidth - 16, "bold 11px system-ui");
         write(well?.sample || well?.condition, x + 9, y + 30, cellWidth - 17, "12px system-ui");
         write(well?.sample && well.condition ? well.condition :
-          labelsFor(well).map((label) => label.fluorophore).join(", "), x + 9, y + 44, cellWidth - 17, "10px system-ui");
+          [...new Set([...labelsFor(well).map((label) => label.fluorophore),
+            ...antibodiesFor(well).map((entry) => entry.conjugate || entry.target)].filter(Boolean))].join(", "),
+          x + 9, y + 44, cellWidth - 17, "10px system-ui");
       });
     });
     const legendWidth = (width - 56) / legendColumns;
@@ -659,7 +973,10 @@
   window.addEventListener("app:languagechange", () => {
     if (!plan) return;
     renderMap();
+    renderLabOptions();
+    renderAntibodyLibrary();
     if (!hasDraft()) updateSelection();
+    else renderWellAntibodies();
   });
   window.experimentalPlanning = { setOwner };
 })();

@@ -545,3 +545,36 @@
     border-color: Highlight;
   }
 }
+
+#experimentalPlanningView .planning-antibody-form .planning-controls {
+  margin-block: .65rem;
+}
+
+#planningWellAntibodies {
+  max-height: 15rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#planningWellAntibodies strong {
+  display: block;
+  margin-block: .35rem;
+}
+
+#planningWellAntibodies label {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  margin-bottom: .45rem;
+}
+
+#planningWellAntibodies input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1rem;
+  min-height: 1rem;
+  accent-color: var(--accent);
+}
+
+#experimentalPlanningView #planningCustomLab[hidden] {
+  display: none;
+}
