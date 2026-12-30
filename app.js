@@ -151,6 +151,9 @@ const els = {
   lateTaskDialog: document.querySelector("#lateTaskDialog"),
   lateTaskForm: document.querySelector("#lateTaskForm"),
   lateTaskSummary: document.querySelector("#lateTaskSummary"),
+  bulkTaskDialog: document.querySelector("#bulkTaskDialog"),
+  bulkTaskForm: document.querySelector("#bulkTaskForm"),
+  bulkTaskSummary: document.querySelector("#bulkTaskSummary"),
   deferTaskDialog: document.querySelector("#deferTaskDialog"),
   deferTaskForm: document.querySelector("#deferTaskForm"),
   deferTaskSummary: document.querySelector("#deferTaskSummary"),
@@ -279,6 +282,9 @@ const els = {
 };
 
 let pendingOffScheduleCompletion = null;
+let pendingBulkCompletion = null;
+let bulkScheduleBusy = false;
+let singleScheduleWriteBusy = false;
 let pendingTaskDeferral = null;
 let toastHideTimer = null;
 const dirtyForms = new WeakSet();
@@ -2249,13 +2255,95 @@ function actionableScheduleItems(run) {
   return buildRunSchedule(run).filter((item) => item.kind === "task" || item.kind === "automatic");
 }
 
+// Include the run, activity index, day and title so repeated medium changes
+// and independent activities from the same protocol task remain distinct.
+function scheduleSelectionKey(run, item) {
+  return JSON.stringify([run.id, item.kind, item.id || "", Number(item.scheduled_activity_index || 0),
+    Number(item.task_day), dateValueString(item.date), item.kind === "automatic" ? item.title : ""]);
+}
+
+function scheduleBulkToolbarHtml() {
+  return `<div class="schedule-bulk-toolbar" data-schedule-bulk-toolbar>
+    <span data-schedule-selected-count role="status" aria-live="polite">0 selected</span>
+    <div class="schedule-bulk-buttons">
+      <button class="secondary-button compact-button" data-select-due-tasks type="button">Select due tasks</button>
+      <button class="secondary-button compact-button" data-clear-task-selection type="button" disabled>Clear selection</button>
+      <button class="primary-button compact-button" data-complete-selected-tasks type="button" disabled>Complete selected</button>
+    </div>
+  </div>`;
+}
+
+function scheduleSelectionInputs(container) {
+  return [...container.querySelectorAll("[data-select-schedule-task]")];
+}
+
+function updateScheduleSelection(container) {
+  const inputs = scheduleSelectionInputs(container);
+  const selected = inputs.filter((input) => input.checked).length;
+  inputs.forEach((input) => {
+    input.disabled = bulkScheduleBusy;
+    input.closest(".schedule-task")?.classList.toggle("is-selected", input.checked);
+  });
+  container.querySelectorAll("[data-toggle-schedule-task], [data-defer-schedule-task]").forEach((button) => {
+    if (bulkScheduleBusy && !button.disabled) {
+      button.dataset.bulkDisabled = "true";
+      button.disabled = true;
+    } else if (!bulkScheduleBusy && button.dataset.bulkDisabled === "true") {
+      delete button.dataset.bulkDisabled;
+      button.disabled = false;
+    }
+  });
+  const toolbar = container.querySelector("[data-schedule-bulk-toolbar]");
+  if (!toolbar) return;
+  toolbar.querySelector("[data-schedule-selected-count]").textContent = `${selected} selected`;
+  toolbar.querySelector("[data-select-due-tasks]").disabled = bulkScheduleBusy || !inputs.some((input) => input.dataset.taskDate <= todayValue() && !input.checked);
+  toolbar.querySelector("[data-clear-task-selection]").disabled = bulkScheduleBusy || selected === 0;
+  toolbar.querySelector("[data-complete-selected-tasks]").disabled = bulkScheduleBusy || selected === 0;
+  toolbar.setAttribute("aria-busy", String(bulkScheduleBusy));
+}
+
+function setScheduleSelection(container, mode) {
+  scheduleSelectionInputs(container).forEach((input) => {
+    input.checked = mode === "due" && input.dataset.taskDate <= todayValue();
+  });
+  updateScheduleSelection(container);
+}
+
+function resolveScheduleSelection(keys) {
+  const wanted = new Set(keys);
+  const resolved = [];
+  for (const run of state.differentiationRuns) {
+    if (!wanted.size) break;
+    for (const item of actionableScheduleItems(run)) {
+      const key = scheduleSelectionKey(run, item);
+      if (wanted.has(key) && !completionEventForItem(run, item)) {
+        resolved.push({ key, run, item });
+        wanted.delete(key);
+      }
+    }
+  }
+  return { resolved, missing: wanted.size };
+}
+
+function bulkCompletionOptions(item, action, actualDate, reason, notes) {
+  const plannedDate = dateValueString(item.date);
+  if (action === "planned") {
+    if (plannedDate > actualDate) throw new Error("Future tasks cannot be recorded on their planned dates.");
+    return { actualDate: plannedDate };
+  }
+  return {
+    actualDate,
+    deviation: plannedDate !== actualDate ? { dayShift: 0, reason, notes, plannedDate } : null,
+  };
+}
+
 function scheduleTaskHtml(run, item, compact = false) {
   const completedEvent = completionEventForItem(run, item);
   const detail = [...new Set([item.medium, item.notes].filter(hasMeaningfulProtocolValue))].join(" · ");
   const protocolDayNote = item.protocol_day !== undefined && Number(item.protocol_day) !== Number(item.task_day) ? ` · protocol D${item.protocol_day}` : "";
   const overdue = !completedEvent && dateValueString(item.date) < todayValue();
   return `<article class="schedule-task ${completedEvent ? "is-complete" : ""} ${overdue ? "is-overdue" : ""}" style="--run-color:${escapeHtml(runScheduleColor(run))}" data-calendar-date="${escapeHtml(dateValueString(item.date))}" ${!compact && !completedEvent ? `draggable="true" data-drag-run="${escapeHtml(run.id)}" data-drag-kind="${escapeHtml(item.kind)}" data-drag-id="${escapeHtml(item.id || "")}" data-drag-activity="${escapeHtml(item.scheduled_activity_index || 0)}" data-drag-day="${escapeHtml(item.task_day)}" data-drag-date="${escapeHtml(dateValueString(item.date))}"` : ""}>
-    <div class="schedule-task-actions"><button class="task-check" data-toggle-schedule-task="${escapeHtml(run.id)}" data-task-kind="${escapeHtml(item.kind)}" data-task-id="${escapeHtml(item.id || "")}" data-task-activity="${escapeHtml(item.scheduled_activity_index || 0)}" data-task-day="${escapeHtml(item.task_day)}" type="button" aria-label="${completedEvent ? "Mark task incomplete" : "Mark task complete"}">${completedEvent ? "✓ Completed" : "Complete"}</button>${!completedEvent ? `<button class="task-defer-button" data-defer-schedule-task="${escapeHtml(run.id)}" data-task-kind="${escapeHtml(item.kind)}" data-task-id="${escapeHtml(item.id || "")}" data-task-activity="${escapeHtml(item.scheduled_activity_index || 0)}" data-task-day="${escapeHtml(item.task_day)}" type="button">Reschedule</button>` : ""}</div>
+    <div class="schedule-task-actions">${!completedEvent ? `<label class="schedule-task-select"><input type="checkbox" data-select-schedule-task data-task-key="${escapeHtml(scheduleSelectionKey(run, item))}" data-task-date="${escapeHtml(dateValueString(item.date))}" aria-label="${escapeHtml(`Select task: ${item.title} — ${differentiationRunLabel(run)} — ${formatDate(dateValueString(item.date))}`)}"><span>Select</span></label>` : ""}<button class="task-check" data-toggle-schedule-task="${escapeHtml(run.id)}" data-task-kind="${escapeHtml(item.kind)}" data-task-id="${escapeHtml(item.id || "")}" data-task-activity="${escapeHtml(item.scheduled_activity_index || 0)}" data-task-day="${escapeHtml(item.task_day)}" type="button" aria-label="${completedEvent ? "Mark task incomplete" : "Mark task complete"}">${completedEvent ? "✓ Completed" : "Complete"}</button>${!completedEvent ? `<button class="task-defer-button" data-defer-schedule-task="${escapeHtml(run.id)}" data-task-kind="${escapeHtml(item.kind)}" data-task-id="${escapeHtml(item.id || "")}" data-task-activity="${escapeHtml(item.scheduled_activity_index || 0)}" data-task-day="${escapeHtml(item.task_day)}" type="button">Reschedule</button>` : ""}</div>
     <div>
       <div class="schedule-task-heading"><strong>${escapeHtml(item.title)}${overdue ? ' <em class="overdue-label">Overdue</em>' : ""}</strong>${compact ? `<span>${escapeHtml(formatDate(dateValueString(item.date)))}</span>` : `<span>${escapeHtml(formatDate(dateValueString(item.date)))} · run D${escapeHtml(item.task_day)}${escapeHtml(protocolDayNote)}</span>`}</div>
       ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
@@ -2274,8 +2362,9 @@ function renderTodayDifferentiationTasks() {
     }).map((item) => ({ run, item })))
     .sort((a, b) => dateValueString(a.item.date).localeCompare(dateValueString(b.item.date)));
   els.todayDifferentiationTasks.innerHTML = due.length
-    ? due.map(({ run, item }) => scheduleTaskHtml(run, item, true)).join("")
+    ? (due.some(({ run, item }) => !completionEventForItem(run, item)) ? scheduleBulkToolbarHtml() : "") + due.map(({ run, item }) => scheduleTaskHtml(run, item, true)).join("")
     : '<p class="empty-state" role="status">No differentiation tasks scheduled for today.</p>';
+  updateScheduleSelection(els.todayDifferentiationTasks);
 }
 
 function renderCalendarRunFilters() {
@@ -2325,11 +2414,12 @@ function renderRunSchedule() {
     </article>`;
   };
   const months = window.ScheduleCalendar?.buildMonths(schedule) || [];
-  els.runSchedule.innerHTML = months.length ? months.map((month) => `<section class="interactive-calendar-month">
+  els.runSchedule.innerHTML = months.length ? (schedule.some((item) => ["task", "automatic"].includes(item.kind) && !completionEventForItem(run, item)) ? scheduleBulkToolbarHtml() : "") + months.map((month) => `<section class="interactive-calendar-month">
     <h4>${escapeHtml(new Intl.DateTimeFormat(window.getAppLocale?.() || "en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month.key}-01T12:00:00Z`)))}</h4>
     <div class="interactive-calendar-weekdays">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => `<span>${escapeHtml(day)}</span>`).join("")}</div>
     <div class="interactive-calendar-grid">${month.cells.map((cell) => cell ? `<div class="interactive-calendar-day ${cell.date === today ? "is-today" : ""}" data-calendar-date="${escapeHtml(cell.date)}"><time datetime="${escapeHtml(cell.date)}">${cell.day}</time><div>${cell.entries.map(scheduleItem).join("")}</div></div>` : '<div class="interactive-calendar-day is-empty"></div>').join("")}</div>
   </section>`).join("") : '<div class="empty-state">This protocol has no scheduled tasks.</div>';
+  updateScheduleSelection(els.runSchedule);
 }
 
 function protocolsForSourceWell(vesselId, wellName, excludedRunId = null) {
@@ -4559,7 +4649,7 @@ async function handleDeferTaskSubmit(event) {
   await loadAll();
 }
 
-async function completeScheduledTask(run, item, { actualDate, deviation = null }) {
+async function persistScheduledTask(run, item, { actualDate, deviation = null }) {
   const actualRunDay = protocolDayForDate(run.day_zero_date, actualDate);
   const activityPayload = {
     differentiation_run_id: run.id,
@@ -4575,7 +4665,7 @@ async function completeScheduledTask(run, item, { actualDate, deviation = null }
     performed_by: profileName(state.profile),
   };
   const { data: activity, error: activityError } = await db.from("differentiation_events").insert(activityPayload).select("id").single();
-  if (activityError) return showToast(`Error completing task: ${activityError.message}`);
+  if (activityError) return { error: `Error completing task: ${activityError.message}` };
 
   if (deviation) {
     const deviationPayload = {
@@ -4593,16 +4683,120 @@ async function completeScheduledTask(run, item, { actualDate, deviation = null }
     };
     const { error: deviationError } = await db.from("differentiation_run_deviations").insert(deviationPayload);
     if (deviationError) {
-      await db.from("differentiation_events").delete().eq("id", activity.id);
-      return showToast(`Task was not completed because the deviation could not be recorded: ${deviationError.message}`);
+      const { error: rollbackError } = await db.from("differentiation_events").delete().eq("id", activity.id);
+      return { error: rollbackError
+        ? `Completion was saved but its deviation and rollback failed; review Activity: ${deviationError.message}`
+        : `Task was not completed because the deviation could not be recorded: ${deviationError.message}` };
     }
-    showToast(deviation.dayShift === 0
+  }
+  return { error: null };
+}
+
+async function completeScheduledTask(run, item, options) {
+  const { error } = await persistScheduledTask(run, item, options);
+  if (error) return showToast(error);
+  if (options.deviation) {
+    showToast(options.deviation.dayShift === 0
       ? "Task completed off schedule and flagged; downstream schedule was kept."
       : "Task completed off schedule and flagged; downstream schedule was shifted.");
   } else {
     showToast("Task completed and recorded in Activity.");
   }
   await loadAll();
+}
+
+async function completeScheduleSelection(container, keys, action, actualDate, reason = null, notes = null) {
+  if (bulkScheduleBusy || singleScheduleWriteBusy || !ensureDb()) return;
+  const { resolved, missing } = resolveScheduleSelection(keys);
+  if (missing || !resolved.length) {
+    showToast("The selected tasks changed. Refresh the selection and try again.");
+    await loadAll();
+    return;
+  }
+  if (action === "planned" && resolved.some(({ item }) => dateValueString(item.date) > actualDate)) {
+    return showToast("Future tasks cannot be recorded on their planned dates.");
+  }
+  if (action !== "planned" && resolved.some(({ item }) => dateValueString(item.date) !== actualDate) && !reason) {
+    return showToast("Enter the reason for the protocol deviation.");
+  }
+  bulkScheduleBusy = true;
+  [els.todayDifferentiationTasks, els.runSchedule].forEach(updateScheduleSelection);
+  const failed = [];
+  let processed = 0;
+  const showProgress = () => {
+    const status = container.querySelector("[data-schedule-selected-count]");
+    if (status) status.textContent = `Saving tasks: ${processed}/${resolved.length}`;
+  };
+  showProgress();
+  try {
+    for (const entry of resolved) {
+      try {
+        const options = bulkCompletionOptions(entry.item, action, actualDate, reason, notes);
+        const { error } = await persistScheduledTask(entry.run, entry.item, options);
+        if (error) failed.push({ ...entry, error });
+      } catch (error) {
+        failed.push({ ...entry, error: error.message });
+      } finally {
+        processed += 1;
+        showProgress();
+      }
+    }
+    await loadAll();
+  } finally {
+    bulkScheduleBusy = false;
+    // Keep only still-pending failed selections, for an explicit retry.
+    const retryKeys = new Set(failed.map((entry) => entry.key));
+    scheduleSelectionInputs(container).forEach((input) => { input.checked = retryKeys.has(input.dataset.taskKey); });
+    [els.todayDifferentiationTasks, els.runSchedule].forEach(updateScheduleSelection);
+  }
+  const completed = resolved.length - failed.length;
+  if (failed.length) {
+    showToast(`${completed} completed; ${failed.length} failed. Review Activity before retrying. ${failed[0].error}`);
+  } else {
+    showToast(`${completed} tasks completed and recorded in Activity.`);
+  }
+}
+
+async function requestScheduleBulkCompletion(container) {
+  if (bulkScheduleBusy || singleScheduleWriteBusy || pendingBulkCompletion || !ensureDb()) return;
+  const keys = scheduleSelectionInputs(container).filter((input) => input.checked).map((input) => input.dataset.taskKey);
+  if (!keys.length) return;
+  const { resolved, missing } = resolveScheduleSelection(keys);
+  if (missing) {
+    showToast("The selected tasks changed. Refresh the selection and try again.");
+    await loadAll();
+    return;
+  }
+  const actualDate = todayValue();
+  const offSchedule = resolved.filter(({ item }) => dateValueString(item.date) !== actualDate);
+  if (!offSchedule.length) {
+    await completeScheduleSelection(container, keys, "today", actualDate);
+    return;
+  }
+  const hasFuture = offSchedule.some(({ item }) => dateValueString(item.date) > actualDate);
+  pendingBulkCompletion = { container, keys, actualDate };
+  els.bulkTaskForm.reset();
+  const plannedOption = els.bulkTaskForm.querySelector('[name="schedule_action"][value="planned"]');
+  plannedOption.disabled = hasFuture;
+  els.bulkTaskForm.querySelector('[name="schedule_action"][value="keep"]').checked = true;
+  els.bulkTaskForm.elements.reason.required = true;
+  els.bulkTaskForm.querySelectorAll("[data-bulk-deviation-field]").forEach((field) => field.classList.remove("is-hidden"));
+  els.bulkTaskSummary.textContent = `${keys.length} selected · ${offSchedule.length} off schedule`;
+  els.bulkTaskForm.querySelector("[data-bulk-future-note]").hidden = !hasFuture;
+  els.bulkTaskDialog.showModal();
+}
+
+async function handleBulkTaskSubmit(event) {
+  event.preventDefault();
+  if (!pendingBulkCompletion || bulkScheduleBusy) return;
+  const data = new FormData(event.currentTarget);
+  const action = data.get("schedule_action");
+  const reason = valueOrNull(data.get("reason"));
+  if (action !== "planned" && !reason) return showToast("Enter the reason for the protocol deviation.");
+  const { container, keys, actualDate } = pendingBulkCompletion;
+  pendingBulkCompletion = null;
+  els.bulkTaskDialog.close();
+  await completeScheduleSelection(container, keys, action, actualDate, reason, valueOrNull(data.get("notes")));
 }
 
 async function handleLateTaskSubmit(event) {
@@ -5309,7 +5503,23 @@ function setupForms() {
   bindBusyForm(els.differentiationRunForm, handleDifferentiationRunSubmit);
   bindBusyForm(els.collectionForm, handleCollectionSubmit);
   bindBusyForm(els.runDeviationForm, handleRunDeviationSubmit);
-  bindBusyForm(els.lateTaskForm, handleLateTaskSubmit);
+  bindBusyForm(els.lateTaskForm, async (event) => {
+    singleScheduleWriteBusy = true;
+    try { await handleLateTaskSubmit(event); }
+    finally { singleScheduleWriteBusy = false; }
+  });
+  bindBusyForm(els.bulkTaskForm, handleBulkTaskSubmit);
+  els.bulkTaskForm.addEventListener("change", (event) => {
+    if (event.target.name !== "schedule_action") return;
+    const isRetroactive = event.target.value === "planned";
+    els.bulkTaskForm.querySelectorAll("[data-bulk-deviation-field]").forEach((field) => field.classList.toggle("is-hidden", isRetroactive));
+    els.bulkTaskForm.elements.reason.required = !isRetroactive;
+  });
+  els.bulkTaskDialog.querySelectorAll("[data-close-bulk-dialog]").forEach((button) => button.addEventListener("click", () => {
+    pendingBulkCompletion = null;
+    els.bulkTaskDialog.close();
+  }));
+  els.bulkTaskDialog.addEventListener("cancel", () => { pendingBulkCompletion = null; });
   els.lateTaskForm.addEventListener("change", (event) => {
     if (event.target.name !== "schedule_action") return;
     const isRetroactive = event.target.value === "planned";
@@ -5377,13 +5587,30 @@ function setupForms() {
   els.deferTaskDialog.addEventListener("cancel", () => { pendingTaskDeferral = null; });
   els.endCultureDialog.querySelectorAll("[data-close-end-culture-dialog]").forEach((button) => button.addEventListener("click", () => els.endCultureDialog.close()));
   els.printRunSchedule.addEventListener("click", () => printSchedules(true));
-  [els.todayDifferentiationTasks, els.runSchedule].forEach((container) => container.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-toggle-schedule-task]");
-    if (button) toggleScheduledTask(button);
-    const deferButton = event.target.closest("[data-defer-schedule-task]");
-    if (deferButton) openTaskDeferral(deferButton);
-  }));
+  [els.todayDifferentiationTasks, els.runSchedule].forEach((container) => {
+    container.addEventListener("change", (event) => {
+      if (event.target.matches("[data-select-schedule-task]")) updateScheduleSelection(container);
+    });
+    container.addEventListener("click", (event) => {
+      if (bulkScheduleBusy || singleScheduleWriteBusy) return;
+      if (event.target.closest("[data-select-due-tasks]")) return setScheduleSelection(container, "due");
+      if (event.target.closest("[data-clear-task-selection]")) return setScheduleSelection(container, "clear");
+      if (event.target.closest("[data-complete-selected-tasks]")) return requestScheduleBulkCompletion(container);
+      const button = event.target.closest("[data-toggle-schedule-task]");
+      if (button) {
+        singleScheduleWriteBusy = true;
+        Promise.resolve(toggleScheduledTask(button)).finally(() => { singleScheduleWriteBusy = false; });
+        return;
+      }
+      const deferButton = event.target.closest("[data-defer-schedule-task]");
+      if (deferButton) openTaskDeferral(deferButton);
+    });
+  });
   els.runSchedule.addEventListener("dragstart", (event) => {
+    if (bulkScheduleBusy || event.target.closest("input, button, label")) {
+      event.preventDefault();
+      return;
+    }
     const task = event.target.closest('[data-drag-run]');
     if (!task) return;
     task.classList.add("is-dragging");

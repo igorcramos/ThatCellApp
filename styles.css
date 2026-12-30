@@ -2658,3 +2658,58 @@ input[type="checkbox"] { accent-color: var(--accent); }
     justify-self: start;
   }
 }
+
+/* Batch selection in Today and the interactive differentiation calendar. */
+.schedule-bulk-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.schedule-bulk-toolbar [data-schedule-selected-count] {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.schedule-bulk-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.schedule-task-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+.schedule-task-select input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin: 0;
+}
+.schedule-task.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+.interactive-calendar-day .schedule-task-select { font-size: 0.72rem; }
+@media (max-width: 700px) {
+  .schedule-bulk-toolbar { top: 0; }
+  .schedule-bulk-buttons { width: 100%; }
+  .schedule-task-select { min-height: 32px; grid-column: 1 / -1; }
+}
+@media print {
+  .schedule-bulk-toolbar, .schedule-task-select { display: none !important; }
+}

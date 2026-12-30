@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="assets/logo-cell-pin.png?v=20260813a">
     <meta name="theme-color" content="#176f64">
     <script src="theme.js?v=20260913b"></script>
-    <link rel="stylesheet" href="styles.css?v=20260913c">
+    <link rel="stylesheet" href="styles.css?v=20261229bulk">
     <link rel="stylesheet" href="reagent-operations.css?v=20260913c">
     <link rel="stylesheet" href="culture-media.css?v=20260831b">
     <link rel="stylesheet" href="culture-panel.css?v=20260913c">
@@ -1818,6 +1818,41 @@
         </div>
       </form>
     </dialog>
+    <dialog class="calendar-export-dialog late-task-dialog" id="bulkTaskDialog" aria-labelledby="bulkTaskTitle">
+      <form id="bulkTaskForm">
+        <div class="calendar-export-heading">
+          <div>
+            <h2 id="bulkTaskTitle">Complete selected tasks</h2>
+            <p id="bulkTaskSummary" role="status"></p>
+          </div>
+          <button class="icon-button" data-close-bulk-dialog type="button" aria-label="Close">&times;</button>
+        </div>
+        <fieldset class="late-task-options">
+          <legend>When were the tasks performed?</legend>
+          <label class="late-task-option">
+            <input name="schedule_action" type="radio" value="planned">
+            <span><strong>On their scheduled dates — I forgot to mark them</strong><small>Record each activity on its original date, without deviations.</small></span>
+          </label>
+          <label class="late-task-option">
+            <input name="schedule_action" type="radio" value="keep" checked>
+            <span><strong>Today — keep schedule</strong><small>Record each activity today and flag any early or late completions without shifting downstream tasks.</small></span>
+          </label>
+        </fieldset>
+        <p class="field-help" data-bulk-future-note hidden>Future tasks can only be recorded as performed today.</p>
+        <label data-bulk-deviation-field>
+          Reason for deviation
+          <input name="reason" required placeholder="Reason for completing off schedule">
+        </label>
+        <label data-bulk-deviation-field>
+          Report notes
+          <textarea name="notes" rows="2" placeholder="Optional notes for off-schedule tasks"></textarea>
+        </label>
+        <div class="form-actions calendar-export-actions">
+          <button class="secondary-button" data-close-bulk-dialog type="button">Cancel</button>
+          <button class="primary-button" type="submit">Complete selected tasks</button>
+        </div>
+      </form>
+    </dialog>
     <dialog class="calendar-export-dialog late-task-dialog" id="deferTaskDialog" aria-labelledby="deferTaskTitle">
       <form id="deferTaskForm">
         <div class="calendar-export-heading">
@@ -1872,7 +1907,7 @@
 
     <script src="supabase-js.min.js?v=20260714a"></script>
     <script src="supabase-local.js?v=20260714a"></script>
-    <script src="i18n.js?v=20261203c"></script>
+    <script src="i18n.js?v=20261229bulk"></script>
     <script src="zxing-browser.min.js?v=0.2.0"></script>
     <script src="barcode-scanner.js?v=20260810a"></script>
     <script src="schedule-calendar.js?v=20260809a"></script>
@@ -1881,7 +1916,7 @@
     <script src="antibody-catalog.js?v=20261203c"></script>
     <script src="experimental-planning.js?v=20261203c"></script>
     <script src="antibody-dilution.js" defer></script>
-    <script src="app.js?v=20261203a"></script>
+    <script src="app.js?v=20261229bulk"></script>
     <script src="reagent-inventory.js?v=20260827c"></script>
     <script src="reagent-checklists.js?v=20260827a"></script>
     <script src="reagent-operations.js?v=20260827c"></script>
